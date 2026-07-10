@@ -87,57 +87,98 @@ func GridToPixelX( gridX int ) int {
 func GridToPixelY(gridY int) int {
     return BoardY1 + 1 + gridY * CellSize;
 }
+func FindRun(length int, colorAt func(i int) *pi.Color, mark func(i int)) {
+    start := 0
 
-func FindMatches(board *pi.Surface[Cel]) {
-	// Horizontal 
-	for x := 0; x < GridWidth; x++ {
-		for y := 0; y < GridHeight; y++ {
-			if x + 2 > GridWidth {
-				continue
-			}
-			cel1 := board.Get(x, y)
-			cel2 := board.Get(x+1, y)
-			cel3 := board.Get(x+2, y)
+    for i := 1; i <= length; i++ {
+        endRun := false
 
-			if cel1.Color == nil || cel2.Color == nil || cel3.Color == nil {
-				continue 
-			}
-			if *(cel1.Color) == *(cel2.Color) && *(cel1.Color) == *(cel3.Color) {
-				cel1.Color = nil 
-				cel2.Color = nil
-				cel3.Color = nil 
-				board.Set(x, y, cel1)
-				board.Set(x+1, y, cel2)
-				board.Set(x+2, y, cel3)
-			} 
-		}
-	}
-	// Vertical 
-	for x := 0; x < GridWidth; x++ {
-		for y := 0; y < GridHeight; y++ {
-			if y + 2 > GridHeight {
-				continue
-			}
-			cel1 := board.Get(x, y)
-			cel2 := board.Get(x, y+1)
-			cel3 := board.Get(x, y+2)
-			if cel1.Color == nil || cel2.Color == nil || cel3.Color == nil {
-				continue 
-			}
-			if *(cel1.Color) == *(cel2.Color) && *(cel1.Color) == *(cel3.Color) {
-				cel1.Color = nil 
-				cel2.Color = nil
-				cel3.Color = nil 
-				board.Set(x, y, cel1)
-				board.Set(x, y+1, cel2)
-				board.Set(x, y+2, cel3)
-			} 
-		}
-	}
+        if i == length {
+            endRun = true
+        } else {
+            c1 := colorAt(start)
+            c2 := colorAt(i)
 
+            if c1 == nil || c2 == nil || *c1 != *c2 {
+                endRun = true
+            }
+        }
+
+        if endRun {
+            if colorAt(start) != nil && i-start >= 3 {
+                for j := start; j < i; j++ {
+                    mark(j)
+                }
+            }
+            start = i
+        }
+    }
 }
-func FindFall(board *pi.Surface[Cel]) {
-	// maybe try finding the empty spaces first. 
+func FindMatches(board *pi.Surface[Cel]) {
+	matched := make([][]bool, GridWidth)
+	for x := 0; x < GridWidth; x++ {
+		matched[x] = make([]bool, GridHeight)
+	}
+
+	// Matching Horizontal
+	for y := 0; y < GridHeight; y++ {
+	    FindRun(
+	        GridWidth,
+	        func(x int) *pi.Color {
+	            return board.Get(x, y).Color
+	        },
+	        func(x int) {
+	            matched[x][y] = true
+	        },
+	    )
+	}
+	
+	// Matching vertical
+	for x := 0; x < GridWidth; x++ {
+	    FindRun(
+	        GridHeight,
+	        func(y int) *pi.Color {
+	            return board.Get(x, y).Color
+	        },
+	        func(y int) {
+	            matched[x][y] = true
+	           	fmt.Println("matched vert")
+
+	        },
+	    )
+	}	
+	
+	// Removing matches 
+	for x := 0; x < GridWidth; x++ {
+		for y := 0; y < GridHeight; y++ {
+		    if matched[x][y] {
+		        board.Set(x, y, Cel{})
+		    }
+		}
+	}
+}
+
+func ApplyGravity(board *pi.Surface[Cel]) {
+    for x := 0; x < GridWidth; x++ {
+        writeY := GridHeight - 1
+
+        // Move non-empty cells down.
+        for y := GridHeight - 1; y >= 0; y-- {
+            cell := board.Get(x, y)
+            if cell.Color != nil {
+                if y != writeY {
+                    board.Set(x, writeY, cell)
+                    board.Set(x, y, Cel{}) // empty
+                }
+                writeY--
+            }
+        }
+
+        // Fill remaining cells at the top with empty cells.
+        for y := writeY; y >= 0; y-- {
+            board.Set(x, y, Cel{})
+        }
+    }
 }
 
 var DoSwap bool = false 
@@ -207,7 +248,7 @@ func main() {
    			Board.Set(CursorGridX+1, CursorGridY, block1)
    			DoSwap = false 
    			FindMatches(&Board)
-
+   			ApplyGravity(&Board)
    		}
    }
 
